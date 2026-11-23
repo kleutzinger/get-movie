@@ -42,7 +42,17 @@ function no_magnet(url) {
 }
 
 async function search_to_table(query) {
-  let res = await snowfl.parse(query, searchConfig);
+  // snowfl intermittently answers 503, so retry a couple of times
+  let res;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    res = await snowfl.parse(query, searchConfig);
+    if (Array.isArray(res?.data)) break;
+    console.warn(`snowfl attempt ${attempt} failed: ${res?.message}`);
+    await new Promise((r) => setTimeout(r, 1000 * attempt));
+  }
+  if (!Array.isArray(res?.data)) {
+    return `Torrent aggregator search failed (${res?.message || "unknown error"}). snowfl is flaky - try searching again.`;
+  }
   let jsonArray = res.data;
   // sort to magnet links available first
   jsonArray.sort((a, b) => {

@@ -23,9 +23,10 @@ function genColumns() {
     { field: "info", title: "info", formatter: "html" },
   ];
 }
-function makeTable(data) {
+function makeTable(data, placeholder) {
   let table = new Tabulator("#example-table", {
     data: data, //assign data to table
+    placeholder: placeholder,
     layout: "fitDataFill",
     columns: genColumns(),
     responsiveLayout: "collapse", // collapse columns that no longer fit on the table into a list under the row
@@ -160,7 +161,68 @@ async function search() {
   let is_rand = search_query === "";
 
   let api_movie_list = await search_yts(fetch, search_query, is_rand);
-  let table = makeTable(transform_api_response(api_movie_list));
+  let table = makeTable(
+    transform_api_response(api_movie_list),
+    no_results_placeholder(search_query),
+  );
+}
+
+function no_results_placeholder(query) {
+  // shown in place of the table rows when yts has nothing for the query
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "padding:20px;text-align:center;";
+  const msg = document.createElement("p");
+  msg.textContent = query
+    ? `No yts results for "${query}". Search the torrent aggregator instead?`
+    : "No yts results.";
+  wrap.appendChild(msg);
+  if (query) {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = query.trim();
+    input.size = 40;
+    const btn = document.createElement("button");
+    btn.className = "blue-text";
+    btn.textContent = "Search aggregator";
+    btn.onclick = () => search_aggregator_for(input.value, btn);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") btn.click();
+    });
+    wrap.append(input, " ", btn);
+    resolve_aggregator_query(query, input);
+  }
+  return wrap;
+}
+
+async function resolve_aggregator_query(query, input) {
+  // snowfl searches by name, so resolve imdb ids to "Title Year" up front
+  const imdb_id = query.trim();
+  if (!/^tt\d+$/i.test(imdb_id)) return;
+  input.placeholder = `looking up ${imdb_id}...`;
+  input.value = "";
+  try {
+    const resp = await fetch(
+      `/tmdb-title?imdb_id=${encodeURIComponent(imdb_id)}`,
+    );
+    // don't clobber anything the user typed while we were waiting
+    if (!input.value) {
+      input.value = resp.ok ? (await resp.json()).query : imdb_id;
+    }
+  } catch (e) {
+    console.error(e);
+    if (!input.value) input.value = imdb_id;
+  }
+}
+
+function search_aggregator_for(query, btn) {
+  query = query.trim();
+  if (!query) return;
+  if (btn) btn.textContent = `Searching for "${query}"...`;
+  document.getElementById("snowfl-query").value = query;
+  document.getElementById("snowfl-form").requestSubmit();
+  document
+    .getElementById("snowfl-form")
+    .scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 document.addEventListener("DOMContentLoaded", async function (event) {

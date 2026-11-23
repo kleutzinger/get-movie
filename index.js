@@ -340,6 +340,30 @@ app.get("/tmdb-poster", async function (request, response) {
   }
 });
 
+// resolve an imdb id to a human search query ("Title Year") for the aggregator
+app.get("/tmdb-title", async function (request, response) {
+  const imdb_id = request.query.imdb_id;
+  if (!imdb_id || !TMDB_KEY) {
+    return response.status(400).send("Missing imdb_id or TMDB_KEY not configured");
+  }
+  try {
+    const url = `https://api.themoviedb.org/3/find/${encodeURIComponent(imdb_id)}?external_source=imdb_id&api_key=${TMDB_KEY}`;
+    const tmdbResp = await fetch(url);
+    const data = await tmdbResp.json();
+    const movie = data.movie_results?.[0];
+    const tv = data.tv_results?.[0];
+    const title = movie?.title || tv?.name;
+    if (!title) {
+      return response.status(404).send("No title found");
+    }
+    const date = movie?.release_date || tv?.first_air_date || "";
+    const year = date.slice(0, 4);
+    return response.json({ title, year, query: year ? `${title} ${year}` : title });
+  } catch (error) {
+    return response.status(500).send("TMDB lookup error");
+  }
+});
+
 app.post("/yts", async function (request, response, next) {
   try {
     // Validate required fields
