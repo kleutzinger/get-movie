@@ -156,7 +156,9 @@ function set_disk_space_in_ui(json) {
 
 async function search() {
   // search for a movie and write to the table
-  let search_query = document.getElementById("search-box").value;
+  const input = document.getElementById("search-box");
+  let search_query = await resolve_movie_query(input.value);
+  input.value = search_query;
   // return a random page of the results
   let is_rand = search_query === "";
 
@@ -189,28 +191,23 @@ function no_results_placeholder(query) {
       if (e.key === "Enter") btn.click();
     });
     wrap.append(input, " ", btn);
-    resolve_aggregator_query(query, input);
   }
   return wrap;
 }
 
-async function resolve_aggregator_query(query, input) {
-  // snowfl searches by name, so resolve imdb ids to "Title Year" up front
+async function resolve_movie_query(query) {
+  // YTS and snowfl can both search by name, so resolve imdb ids up front
   const imdb_id = query.trim();
-  if (!/^tt\d+$/i.test(imdb_id)) return;
-  input.placeholder = `looking up ${imdb_id}...`;
-  input.value = "";
+  if (!/^tt\d+$/i.test(imdb_id)) return imdb_id;
   try {
     const resp = await fetch(
       `/tmdb-title?imdb_id=${encodeURIComponent(imdb_id)}`,
     );
-    // don't clobber anything the user typed while we were waiting
-    if (!input.value) {
-      input.value = resp.ok ? (await resp.json()).query : imdb_id;
-    }
+    if (!resp.ok) return imdb_id;
+    return (await resp.json()).query || imdb_id;
   } catch (e) {
     console.error(e);
-    if (!input.value) input.value = imdb_id;
+    return imdb_id;
   }
 }
 
